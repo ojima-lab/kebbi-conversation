@@ -10,7 +10,7 @@ NUWAのクラウド音声認識と外部LLMにはWi-Fiなどのインターネ�
 
 ![Kebbi本体内のAndroidアプリとFastAPI、外部サービスの関係](kebbi-conversation/docs/diagrams/kebbi-components.png)
 
-[シーケンス図と実装の概要](kebbi-conversation/README.md) · [各コンポーネントの実装場所](kebbi-conversation/docs/architecture.md) · [テスト手順](kebbi-conversation/docs/testing.md)
+[ディレクトリ構成とMVVM](kebbi-conversation/README.md#ディレクトリ構成とmvvm) · [シーケンス図と実装の概要](kebbi-conversation/README.md) · [各コンポーネントの実装場所](kebbi-conversation/docs/architecture.md) · [テスト手順](kebbi-conversation/docs/testing.md)
 
 ## 手元のPCで開発する
 
