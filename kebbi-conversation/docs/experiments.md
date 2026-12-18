@@ -58,7 +58,7 @@ APIの受入れ上限は4096候補です。Structured Outputsのenum上限を超
 メーカーの公開プレビュー: [Nuwa Public Motion Preview](https://developer-docs.nuwarobotics.com/sdk/kebbi_motion_preview/showPic.html)。
 ロボットの型番/SDK一覧との照合は必要です。
 
-分類表は `MOTION_MAPPING_FILE` または起動スクリプトの `--motion-mapping` で指定します。
+本体では `backend/.env` の `MOTION_MAPPING_FILE=motion-mapping.json`、PCで `run-live-backend.py` を使う場合は `--motion-mapping` で指定します。
 アプリはSDK一覧の取得後に一度読み込みます。「事前分類表を再取得」でも更新できます。
 「モーション管理」では手動で分類や説明を修正できますが、再取得するとサーバーの分類表で置き換わります。
 
@@ -90,7 +90,11 @@ APIの受入れ上限は4096候補です。Structured Outputsのenum上限を超
 候補外・無効化・SDK一覧から消えたID・クールダウン中のIDは再生せず、音声のみとします。
 他のOpenAI互換サービスを使う際はStructured Outputsへの対応を確認してください。
 
-## Mac上の一時バックエンドとUSB
+## 実機のバックエンド
+
+通常は[本体のTermuxでFastAPIを起動](setup.md)して外部LLMを設定します。下記のMacとUSBの手順はPCで試験するときだけ使います。同じポートを使用するため、先に本体のFastAPIを停止します。
+
+### Mac上の一時バックエンドとUSB
 
 Python環境に `backend/requirements.txt` を導入したうえで、リポジトリのルートから実行します。
 Android SDK、Gradle、エミュレータはMacに不要です。

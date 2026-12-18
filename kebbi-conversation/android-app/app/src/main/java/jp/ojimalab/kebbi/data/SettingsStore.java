@@ -2,10 +2,14 @@ package jp.ojimalab.kebbi.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import jp.ojimalab.kebbi.RobotFactory;
 import jp.ojimalab.kebbi.core.SelectionOptions;
 
 /** Persists the settings used by the existing app installations. */
 public final class SettingsStore {
+  public static final String DEVICE_URL = "http://127.0.0.1:8000";
+  private static final String EMULATOR_URL = "http://10.0.2.2:8000";
+
   public static final class ConnectionSettings {
     public final String url, token, language, mockFault;
     public final boolean motion, log, persist, content;
@@ -30,7 +34,8 @@ public final class SettingsStore {
   }
 
   public ConnectionSettings connection() {
-    return new ConnectionSettings(prefs.getString("url", "http://10.0.2.2:8000"),
+    String defaultUrl = RobotFactory.REAL ? DEVICE_URL : EMULATOR_URL;
+    return new ConnectionSettings(prefs.getString("url", defaultUrl),
         prefs.getString("token", ""), language(),
         prefs.getBoolean("motion", true), prefs.getBoolean("log", true),
         prefs.getBoolean("persist", false), prefs.getBoolean("content", false),

@@ -18,4 +18,5 @@ sdk/nuwa/.download.*
 
 .pytest_cache/
 kebbi-conversation/android-app/app/libs/*.aar
+kebbi-conversation/backend/motion-mapping.json
 *.jsonl

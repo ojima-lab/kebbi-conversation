@@ -1,11 +1,20 @@
-# NUWA Robot SDK 開発環境
+# Kebbi Conversation
 
-GitHub CodespacesでNUWA Robot SDKを利用するための開発環境です。
-Java Android＋FastAPIの会話アプリは `kebbi-conversation/` にあります。
-Text-to-Motionによる新しい動作生成は行わず、既存モーションを選択します。
-NUWA Developerへの登録・ログインは不要です（メーカー回答に基づく）。
+Kebbiが発話を聞き取り、返答を読み上げながら既存のモーションを再生する尾島研の研究用アプリです。
+実機では、会話アプリとFastAPIをどちらもKebbi上で動かします。初期設定後はPC・USB接続なしで会話できます。
+NUWAのクラウド音声認識と外部LLMにはWi-Fiなどのインターネット接続が必要です。
 
-## 起動する
+1. [実機セットアップ](kebbi-conversation/docs/setup.md)に沿ってAPKとTermuxを導入し、FastAPIを起動します。
+2. アプリの「設定」で接続先 `http://127.0.0.1:8000` と共有トークンを確認します。最初はモック応答で試せます。
+3. 外部LLMを使う場合はTermux内の `backend/.env` を編集し、FastAPIを再起動します。
+
+![Kebbi本体内のAndroidアプリとFastAPI、外部サービスの関係](kebbi-conversation/docs/diagrams/kebbi-components.png)
+
+[シーケンス図と実装の概要](kebbi-conversation/README.md) · [各コンポーネントの実装場所](kebbi-conversation/docs/architecture.md) · [テスト手順](kebbi-conversation/docs/testing.md)
+
+## 開発用のGitHub Codespacesを起動する
+
+NUWA Robot SDKを使う開発環境です。NUWA Developerへの登録・ログインは不要です（メーカー回答に基づく）。
 
 1. [Codespaceの作成画面](https://codespaces.new/ojima-lab/kebbi-conversation?ref=main)を開きます。
 2. ブランチが `main` であることを確認し、`Create codespace` を押します。
@@ -59,7 +68,7 @@ NUWA SDKはAndroid向けのAARです。PythonやNode.jsから直接importする�
 AGP 8.6.1を選ぶ場合は、この環境のGradle 8.7・JDK 17・API 35で構成できます。
 公式サンプルは古いGradle構成を含むため、コピーするだけでこの環境でビルドできるとは限りません。
 
-Codespacesでは編集やAPKのビルドを行い、Kebbi実機へのインストールと動作確認はロボットをUSB接続した手元のPCで行います。
+Codespacesでは編集やAPKのビルドを行います。ADBでAPKを導入する場合は手元のPCにKebbiをUSB接続し、導入後はケーブルを外せます。
 クラウドのCodespaceから手元のUSBデバイスは直接見えません。
 一般的なAndroidエミュレータにはNUWAのロボットサービスがないため、ロボットAPIの実行確認にはKebbi実機が必要です。
 

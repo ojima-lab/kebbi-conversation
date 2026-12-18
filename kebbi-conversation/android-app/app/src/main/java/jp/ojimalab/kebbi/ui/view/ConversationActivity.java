@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import jp.ojimalab.kebbi.core.Gesture;
 import jp.ojimalab.kebbi.core.RuntimePorts.State;
+import jp.ojimalab.kebbi.data.SettingsStore;
 import jp.ojimalab.kebbi.data.SettingsStore.ConnectionSettings;
 import jp.ojimalab.kebbi.ui.viewmodel.ConversationUiState;
 import jp.ojimalab.kebbi.ui.viewmodel.ConversationViewModel;
@@ -323,8 +324,15 @@ public final class ConversationActivity extends ComponentActivity {
     LinearLayout p = panel();
     label(p, "接続と言語", 19);
     EditText url = edit(p, "バックエンドURL", config.url);
-    EditText token = edit(p, "バックエンドの共有トークン（任意）", config.token);
+    EditText token = edit(p, "バックエンドの共有トークン", config.token);
     token.setTransformationMethod(PasswordTransformationMethod.getInstance());
+    if (model.isRealDevice()) {
+      button(p, "Kebbi本体のFastAPIに切り替える", () -> {
+        if (!SettingsStore.DEVICE_URL.equals(url.getText().toString().trim())) token.setText("");
+        url.setText(SettingsStore.DEVICE_URL);
+      });
+      label(p, "本体で使う場合はTermuxでFastAPIを起動し、BACKEND_TOKENを共有トークン欄に入力します。", 14);
+    }
     label(p, "LLMのAPIキーはこの画面に入力しません。サーバーの環境変数で管理します。", 14);
     Spinner lang = spinner(p, Arrays.asList("English（英語）", "日本語"));
     lang.setSelection(config.language.equals("ja") ? 1 : 0);

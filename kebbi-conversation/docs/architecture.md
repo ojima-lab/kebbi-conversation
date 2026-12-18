@@ -1,22 +1,46 @@
 # 構成と責務
 
+## 実機での配置
+
+Kebbi上でAndroidアプリとTermuxのFastAPIを別々に起動します。FastAPIの待ち受けは `127.0.0.1:8000` に限定し、端末内のリクエストにも共有トークンを要求します。
+会話アプリを閉じてもTermuxのプロセスは独立しています。Androidによるプロセス終了や端末の再起動後は[起動手順](setup.md)に従います。
+
 ```mermaid
 flowchart TD
-  Child[子供の発話] --> ASR[NUWA ASR]
-  ASR --> Controller[ConversationController]
-  Input[手動テキスト] --> Controller
-  Controller --> HTTP[ApiClient / HTTP worker]
-  HTTP --> API[FastAPI / bounded sessions]
-  API --> LLM[Mock または OpenAI互換LLM]
-  LLM --> Reply[文ごとの speech / gesture または motion_id]
-  Reply --> Controller
-  Controller --> Mapping[MotionRegistry: カテゴリ対応表 または ID候補の検証]
-  Controller --> TTS[SpeechOutput]
-  Mapping --> Motion[MotionOutput]
-  TTS --> Done[個別完了フラグ]
-  Motion --> Done
-  Done --> Idle[両方完了 → IDLE]
+  subgraph Kebbi[Kebbi本体]
+    subgraph Android[会話アプリ]
+      Input[テキスト入力] --> Controller[ConversationController]
+      Adapter[RealRobotAdapter + NUWA SDK] -->|認識結果| Controller
+      Controller --> HTTP[ApiClient]
+      Controller -->|読み上げ・検証済みの動作| Adapter
+    end
+    subgraph Termux[Termux / PRoot-Distro]
+      API[FastAPI] <--> History[会話履歴]
+      API <--> Llm[返答生成・動作選択 / mock]
+    end
+    HTTP -->|127.0.0.1:8000| API
+    API -->|文ごとの返答と動作| Controller
+    Adapter <--> Service[NUWA端末サービス]
+  end
+  Service <-->|発話音声・認識結果| ASR[NUWAクラウドASR]
+  Llm <-->|外部LLM使用時のみ| Provider[OpenAI互換LLM]
 ```
+
+### UMLコンポーネントと実装ファイル
+
+[コンポーネント図とシーケンス図](../README.md#umlコンポーネント図)の各要素から実装をたどれます。
+
+| 図の要素 | 実装・設定 |
+| --- | --- |
+| 会話画面・表示状態 | [ConversationActivity.java](../android-app/app/src/main/java/jp/ojimalab/kebbi/ui/view/ConversationActivity.java)・[ConversationViewModel.java](../android-app/app/src/main/java/jp/ojimalab/kebbi/ui/viewmodel/ConversationViewModel.java) |
+| 会話の状態・実行順 | [ConversationController.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/ConversationController.java) |
+| 実機アダプター | [RealRobotAdapter.java](../android-app/app/src/real/java/jp/ojimalab/kebbi/RealRobotAdapter.java) |
+| NUWA Robot SDK・端末サービス・クラウドASR | [app/build.gradle](../android-app/app/build.gradle) が参照するメーカーのAAR、端末に搭載済みのサービス、NUWAの外部サービス。接続処理は実機アダプターにあります。 |
+| HTTPクライアント・接続先 | [ApiClient.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/ApiClient.java)・[SettingsStore.java](../android-app/app/src/main/java/jp/ojimalab/kebbi/data/SettingsStore.java) |
+| Termuxでの環境構築・起動 | [kebbi-backend.sh](../scripts/kebbi-backend.sh)・[on_device.py](../backend/on_device.py) |
+| 会話API・データ形式 | [main.py](../backend/app/main.py) の `POST /api/respond` ・[models.py](../backend/app/models.py) |
+| 返答生成・動作選択・外部LLM呼び出し | [llm.py](../backend/app/llm.py)・[combined_generation.py](../backend/app/combined_generation.py)・[settings.py](../backend/app/settings.py) |
+| 会話履歴 | [sessions.py](../backend/app/sessions.py) の `Sessions`。FastAPIプロセス内だけに保持します。 |
 
 ## Android画面のMVVM
 
@@ -60,7 +84,8 @@ SPEAKING中は文ごとに発声と動作を進め、文末で長い動作を止
 
 すべての状態変更は同じUIスケジューラーへ集約します。HTTPは専用Executorで実行し、応答はUIへ戻します。
 コアは単調時計と遅延スケジューラーを注入する構造で、時間を進める決定的テストが可能です。
-ASR 15秒、LLM処理25秒、文ごとの発話・モーション45秒、動作開始通知8秒、文間のSDK再接続10秒で打ち切り、無期限待機やビジーループはありません。
+会話コントローラーの待ち時間はASRが15秒、文ごとの発話・モーションが45秒、動作開始通知が8秒、文間のSDK再接続が10秒です。
+FastAPIへの要求は、返答モデルの指定時はカテゴリ選択で67秒、ID直接選択で47秒、モデル未指定時は25秒で打ち切ります。
 同じモーションのクールダウンは全カテゴリを通じて適用します。同じ返答内の文ごとの再選択は許可します。カテゴリの複数候補は未使用・前回再生が古い順で選びます。
 
 世代番号で停止前のHTTP結果やロボットイベントを無視し、同じ完了・開始イベントは一度だけ受け付けます。

@@ -4,7 +4,14 @@ Kebbiの音声会話と既存モーションを連携させる研究用Android�
 Javaの `mock` / `real` flavorを分離し、AAR・APIキー・実機がなくてもモックで開発できます。
 新しいText-to-Motion生成、車輪移動API、関節の直接制御は含みません。
 
-## 最初に動かす
+## Kebbi実機で動かす
+
+[実機の初期設定と起動手順](docs/setup.md)に沿って、実機版APKとTermuxをKebbiに導入します。
+Termuxで `bash scripts/kebbi-backend.sh setup` を初回に実行し、`bash scripts/kebbi-backend.sh start` でFastAPIを起動します。
+アプリの「設定」に共有トークンを保存します。実機版の初期URLは `http://127.0.0.1:8000` です。
+Kebbiを再起動した場合はTermuxで再び `start` を実行してください。会話中にPCやUSB接続は不要です。
+
+## PC・Codespacesでモックを動かす
 
 リポジトリ直下でバックエンドの依存関係を準備します。CodespacesではJava 17・Gradle・Android SDKが既に利用できます。
 
@@ -40,12 +47,16 @@ MacへのSDK・エミュレータのインストールは不要です。
 - `android-app/app/src/main/java/jp/ojimalab/kebbi/data`: 設定、モーション表、速度履歴、JSONログの保存
 - `app/src/real`: NUWA SDK接続のみを隔離
 - `backend/app`: FastAPI、モック/外部LLM、メモリ内の会話履歴
+- `scripts/kebbi-backend.sh` / `backend/on_device.py`: Termuxでの環境構築、端末内限定の起動と接続確認
 - `config/gesture_mapping.json`: 実機向けの初期マッピング。すべて空配列
 - `docs`: [構成](docs/architecture.md)、[セットアップ](docs/setup.md)、[SDK](docs/kebbi-sdk.md)、[テスト](docs/testing.md)
 
 ### UMLコンポーネント図
 
-実機版では、アプリ内のNUWA Robot SDKがKebbi本体のNUWAサービスに接続します。音声認識にはNUWA側のクラウドASRを使い、Kebbiは認識テキストをPC側のFastAPIへ渡します。FastAPIはLLMを使って返答と既存モーションを選び、Kebbi本体がローカル音声合成とモーション再生を行います。
+実機版では、アプリ内のNUWA Robot SDKがKebbi本体のNUWAサービスに接続します。音声認識はNUWAのクラウドASRが行います。
+アプリは認識テキストを同じKebbi上のFastAPIへ渡します。FastAPIは会話履歴を保持し、外部LLMまたはモックで返答と動作を決めます。
+音声合成とモーション再生はKebbi本体で行います。[図中の各要素とファイルの対応](docs/architecture.md)も参照してください。
+
 [NUWA公式のCloud ASRサンプル](https://github.com/nuwarobotics/NuwaSDKExample/blob/master/app/src/main/java/com/nuwarobotics/example/voice/CloudASRActivity.java) · [NUWA Robot SDKマニュアル](https://developer-docs.nuwarobotics.com/sdk/NUWA_Robot_SDK_jp.html)
 
 ![Kebbi本体、NUWAクラウド音声認識、FastAPI、LLMのUMLコンポーネント図](docs/diagrams/kebbi-components.png)
@@ -92,7 +103,7 @@ Kebbi実機のテストは自動テストと区別しています。[手順と�
 サーバーの履歴は最大128セッション・各6往復・15分の非活動期限付きで、プロセスのメモリ内にのみ保持します。
 外部LLMへ送信する際の保存・保持ポリシーは接続先サービスに依存します。
 
-ボタン開始のASRに対応します。常時認識・ウェイクワード・自動再認識は未実装です。
+ボタンで音声認識を開始します。継続会話では返答後に次の聞き取りへ進みます。常時認識・ウェイクワードは未実装です。
 発話とモーションは近接して開始要求を出しますが、実機での同時開始や単語単位の同期を保証しません。
 実機の型番・OS・音声エンジン・モーション一覧は未確定です。実機動作確認済みという意味ではありません。
 

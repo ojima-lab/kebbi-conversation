@@ -17,6 +17,7 @@ import android.widget.TextView;
 import androidx.lifecycle.ViewModelProvider;
 import java.time.Duration;
 import jp.ojimalab.kebbi.core.SelectionOptions;
+import jp.ojimalab.kebbi.data.SettingsStore;
 import jp.ojimalab.kebbi.ui.viewmodel.ConversationViewModel;
 import org.junit.Before;
 import org.junit.Test;
@@ -40,6 +41,12 @@ public class ConversationActivityTest {
     app = RuntimeEnvironment.getApplication();
     prefs = app.getSharedPreferences("kebbi", Context.MODE_PRIVATE);
     prefs.edit().clear().putString("url", "http://127.0.0.1:1").commit();
+  }
+
+  @Test
+  public void newMockInstallationUsesEmulatorHost() {
+    prefs.edit().remove("url").commit();
+    assertEquals("http://10.0.2.2:8000", new SettingsStore(app).connection().url);
   }
 
   @Test

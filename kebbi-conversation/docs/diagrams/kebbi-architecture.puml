@@ -25,40 +25,40 @@ skinparam database {
 skinparam titleFontColor #142740
 skinparam titleFontSize 23
 
-title Kebbi Conversation｜コンポーネント図
+title Kebbi Conversation｜本体内で動くFastAPI
 
 package "Kebbi本体" as kebbi #EFF5FC {
   package "研究用Androidアプリ" as app #F8FBFF {
-    component "会話画面・表示状態\nConversationActivity / ViewModel" as ui
+    component "会話画面・表示状態\nConversationActivity / ConversationViewModel" as ui
     component "会話の状態・実行順\nConversationController" as controller
     component "実機アダプター\nRealRobotAdapter" as adapter
     component "NUWA Robot SDK\nNuwaRobotAPI" as sdk
     component "HTTPクライアント\nApiClient" as client
 
-    ui --> controller : 画面操作・状態通知
+    ui <--> controller : 画面操作・状態通知
     controller --> adapter : 音声入力・出力\n動作出力
     controller --> client : 応答を要求
     adapter --> sdk : SDK呼び出し
   }
   component "NUWA端末サービス\nローカル音声合成・モーション再生" as nuwa_device
   sdk --> nuwa_device : Android AIDL
-}
-
-package "PC側のFastAPIバックエンド" as backend #ECF8F5 {
-  component "会話API\nPOST /api/respond" as api
-  component "返答生成・動作選択\nLlm" as llm_service
-  database "会話履歴\nプロセス内メモリ" as sessions
-
-  api --> llm_service : 応答を組み立てる
-  api --> sessions : 履歴の読み書き
+  package "Termux / PRoot-Distro" as backend #ECF8F5 {
+    component "起動・接続確認\nkebbi-backend.sh" as launcher
+    component "FastAPI + Uvicorn\nPOST /api/respond" as api
+    component "返答生成・動作選択\nLlm" as llm_service
+    database "会話履歴\nプロセス内メモリ" as sessions
+    launcher --> api : 起動
+    api --> llm_service : 応答を組み立てる
+    api --> sessions : 履歴の読み書き
+  }
+  client -right-> api : HTTP / JSON\n127.0.0.1:8000
 }
 
 component "NUWA側のクラウド音声認識\nCloud ASR" as cloud_asr #F3EDFC
-component "OpenAI互換LLM" as model #FFF7E8
+component "外部のOpenAI互換LLM" as model #FFF7E8
 
-client -right-> api : HTTP / JSON
 nuwa_device --> cloud_asr : 音声認識を要求
-llm_service --> model : Chat Completions API
+llm_service --> model : Chat Completions API\n（外部LLM使用時）
 @enduml
 
 @startuml kebbi-sequence
@@ -85,29 +85,31 @@ skinparam sequence {
   DividerBackgroundColor #F7F9FC
 }
 
-title Kebbi Conversation｜音声会話のシーケンス図
+title Kebbi Conversation｜音声会話と本体内のFastAPI
 hide footbox
 
 actor "話者" as user
-box "Kebbi" #EFF5FC
-  participant "実機アダプター・SDK\n・NUWA端末サービス" as robot
+box "Kebbi本体" #EFF5FC
+  participant "NUWA SDK・端末サービス\nRealRobotAdapter" as robot
   participant "会話コントローラー" as controller
+  participant "Termux内のFastAPI\n127.0.0.1:8000" as api #ECF8F5
 end box
 participant "NUWA側のクラウド\n音声認識" as cloud_asr #F3EDFC
-box "PC" #ECF8F5
-  participant "FastAPI" as api
-end box
-participant "OpenAI互換LLM" as model #FFF7E8
+participant "外部のOpenAI互換LLM" as model #FFF7E8
 
 controller -> robot : 音声認識を開始\nstartSpeech2Text(false)
 user -> robot : 話しかける
 robot -> cloud_asr : 発話音声を送信
 cloud_asr --> robot : 認識結果を返す
 robot --> controller : 認識テキストを通知
-controller -> api : POST /api/respond\n認識テキスト・言語・動作候補
+controller -> api : 端末内で POST /api/respond\n認識テキスト・言語・動作候補
 api -> api : セッションの会話履歴を取得
-api -> model : 返答生成と動作選択を依頼
-model --> api : 返答文と動作の選択結果
+alt 外部LLMを使用
+  api -> model : 返答生成と動作選択を依頼
+  model --> api : 返答文と動作の選択結果
+else 初期設定（mock）
+  api -> api : テスト用の応答を作成
+end
 api --> controller : 文ごとの返答と動作の計画
 
 loop 返答の各文
