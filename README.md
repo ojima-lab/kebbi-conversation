@@ -7,7 +7,7 @@ NUWA Developerへの登録・ログインは不要です（メーカー回答に
 
 ## 起動する
 
-1. [Codespaceの作成画面](https://codespaces.new/nk-an-nk/textToMotion?ref=main)を開きます。
+1. [Codespaceの作成画面](https://codespaces.new/ojima-lab/kebbi-conversation?ref=main)を開きます。
 2. ブランチが `main` であることを確認し、`Create codespace` を押します。
 3. VS Codeが開いた後も、初期設定の完了を待ちます。作成ログ末尾に `NUWA SDK development environment is ready.` と表示されれば準備完了です。
 
