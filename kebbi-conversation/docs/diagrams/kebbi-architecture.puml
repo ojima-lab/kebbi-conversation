@@ -1,0 +1,128 @@
+@startuml kebbi-components
+!pragma layout smetana
+skinparam defaultFontName Hiragino Sans
+skinparam defaultFontSize 16
+skinparam backgroundColor #FFFFFF
+skinparam dpi 144
+skinparam padding 6
+skinparam shadowing false
+skinparam ArrowColor #42526A
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #526784
+  FontColor #142740
+}
+skinparam package {
+  BorderColor #9AAFCA
+  FontColor #142740
+  FontStyle bold
+}
+skinparam database {
+  BackgroundColor #F7F9FC
+  BorderColor #526784
+  FontColor #142740
+}
+skinparam titleFontColor #142740
+skinparam titleFontSize 23
+
+title Kebbi Conversation｜コンポーネント図
+
+package "Kebbi本体" as kebbi #EFF5FC {
+  package "研究用Androidアプリ" as app #F8FBFF {
+    component "会話画面・表示状態\nConversationActivity / ViewModel" as ui
+    component "会話の状態・実行順\nConversationController" as controller
+    component "実機アダプター\nRealRobotAdapter" as adapter
+    component "NUWA Robot SDK\nNuwaRobotAPI" as sdk
+    component "HTTPクライアント\nApiClient" as client
+
+    ui --> controller : 画面操作・状態通知
+    controller --> adapter : 音声入力・出力\n動作出力
+    controller --> client : 応答を要求
+    adapter --> sdk : SDK呼び出し
+  }
+  component "NUWA端末サービス\nローカル音声合成・モーション再生" as nuwa_device
+  sdk --> nuwa_device : Android AIDL
+}
+
+package "PC側のFastAPIバックエンド" as backend #ECF8F5 {
+  component "会話API\nPOST /api/respond" as api
+  component "返答生成・動作選択\nLlm" as llm_service
+  database "会話履歴\nプロセス内メモリ" as sessions
+
+  api --> llm_service : 応答を組み立てる
+  api --> sessions : 履歴の読み書き
+}
+
+component "NUWA側のクラウド音声認識\nCloud ASR" as cloud_asr #F3EDFC
+component "OpenAI互換LLM" as model #FFF7E8
+
+client -right-> api : HTTP / JSON
+nuwa_device --> cloud_asr : 音声認識を要求
+llm_service --> model : Chat Completions API
+@enduml
+
+@startuml kebbi-sequence
+skinparam defaultFontName Hiragino Sans
+skinparam defaultFontSize 16
+skinparam backgroundColor #FFFFFF
+skinparam dpi 144
+skinparam padding 6
+skinparam shadowing false
+skinparam maxMessageSize 240
+skinparam titleFontColor #142740
+skinparam titleFontSize 23
+skinparam sequence {
+  ArrowColor #42526A
+  ActorBorderColor #526784
+  ActorFontColor #142740
+  ParticipantBackgroundColor #FFFFFF
+  ParticipantBorderColor #526784
+  ParticipantFontColor #142740
+  LifeLineBorderColor #9AAFCA
+  GroupBorderColor #9AAFCA
+  GroupBackgroundColor #F7F9FC
+  GroupHeaderFontColor #142740
+  DividerBackgroundColor #F7F9FC
+}
+
+title Kebbi Conversation｜音声会話のシーケンス図
+hide footbox
+
+actor "話者" as user
+box "Kebbi" #EFF5FC
+  participant "実機アダプター・SDK\n・NUWA端末サービス" as robot
+  participant "会話コントローラー" as controller
+end box
+participant "NUWA側のクラウド\n音声認識" as cloud_asr #F3EDFC
+box "PC" #ECF8F5
+  participant "FastAPI" as api
+end box
+participant "OpenAI互換LLM" as model #FFF7E8
+
+controller -> robot : 音声認識を開始\nstartSpeech2Text(false)
+user -> robot : 話しかける
+robot -> cloud_asr : 発話音声を送信
+cloud_asr --> robot : 認識結果を返す
+robot --> controller : 認識テキストを通知
+controller -> api : POST /api/respond\n認識テキスト・言語・動作候補
+api -> api : セッションの会話履歴を取得
+api -> model : 返答生成と動作選択を依頼
+model --> api : 返答文と動作の選択結果
+api --> controller : 文ごとの返答と動作の計画
+
+loop 返答の各文
+  controller -> controller : 動作候補を確認
+  alt 実行する動作がある
+    controller -> robot : 動作を準備し、再生と\nローカル読み上げを要求
+    robot -> user : 発声＋ジェスチャー
+  else 音声のみ
+    controller -> robot : ローカル読み上げを要求
+    robot -> user : 発声
+  end
+  robot --> controller : 読み上げ完了を通知
+end
+
+opt 継続会話モード
+  controller -> robot : 次の音声認識を開始
+end
+@enduml

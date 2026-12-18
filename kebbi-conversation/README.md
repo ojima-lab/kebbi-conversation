@@ -1,6 +1,6 @@
 # Kebbi Conversation
 
-Kebbi標準ASR → FastAPI → OpenAI互換LLM → 標準TTS＋既存モーション、を接続する研究用Androidアプリです。
+Kebbiの音声会話と既存モーションを連携させる研究用Androidアプリです。
 Javaの `mock` / `real` flavorを分離し、AAR・APIキー・実機がなくてもモックで開発できます。
 新しいText-to-Motion生成、車輪移動API、関節の直接制御は含みません。
 
@@ -42,6 +42,21 @@ MacへのSDK・エミュレータのインストールは不要です。
 - `backend/app`: FastAPI、モック/外部LLM、メモリ内の会話履歴
 - `config/gesture_mapping.json`: 実機向けの初期マッピング。すべて空配列
 - `docs`: [構成](docs/architecture.md)、[セットアップ](docs/setup.md)、[SDK](docs/kebbi-sdk.md)、[テスト](docs/testing.md)
+
+### UMLコンポーネント図
+
+実機版では、アプリ内のNUWA Robot SDKがKebbi本体のNUWAサービスに接続します。音声認識にはNUWA側のクラウドASRを使い、Kebbiは認識テキストをPC側のFastAPIへ渡します。FastAPIはLLMを使って返答と既存モーションを選び、Kebbi本体がローカル音声合成とモーション再生を行います。
+[NUWA公式のCloud ASRサンプル](https://github.com/nuwarobotics/NuwaSDKExample/blob/master/app/src/main/java/com/nuwarobotics/example/voice/CloudASRActivity.java) · [NUWA Robot SDKマニュアル](https://developer-docs.nuwarobotics.com/sdk/NUWA_Robot_SDK_jp.html)
+
+![Kebbi本体、NUWAクラウド音声認識、FastAPI、LLMのUMLコンポーネント図](docs/diagrams/kebbi-components.png)
+
+### UMLシーケンス図
+
+発話の認識から、返答の文ごとの読み上げ・モーション再生、継続会話での次の聞き取りまでを示します。
+
+![発話からクラウド音声認識、返答、読み上げとモーション再生までのUMLシーケンス図](docs/diagrams/kebbi-sequence.png)
+
+[編集用PlantUMLソース](docs/diagrams/kebbi-architecture.puml)
 
 ## 実機ビルド
 
