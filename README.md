@@ -1,14 +1,17 @@
 # Kebbi Conversation
 
 Kebbiが発話を聞き取り、返答を読み上げながら既存のモーションを再生する尾島研の研究用アプリです。
-実機では、会話アプリとFastAPIをどちらもKebbi上で動かします。初期設定後はPC・USB接続なしで会話できます。
-NUWAのクラウド音声認識と外部LLMにはWi-Fiなどのインターネット接続が必要です。
+**0.10.0から会話履歴の管理、LLM呼び出し、動作選択をAndroidアプリに統合しました。**
+Kebbiに実機版APKをインストールすれば、PC、Termux、FastAPIの起動は不要です。
 
-1. [実機セットアップ](kebbi-conversation/docs/setup.md)に沿ってAPKとTermuxを導入し、FastAPIを起動します。
-2. アプリの「設定」で接続先 `http://127.0.0.1:8000` と共有トークンを確認します。最初はモック応答で試せます。
-3. 外部LLMを使う場合はTermux内の `backend/.env` を編集し、FastAPIを再起動します。
+1. [実機セットアップ](kebbi-conversation/docs/setup.md)に沿ってAPKを導入します。初回は「テキストで会話」でアプリ内モックの応答を試せます。
+2. 動作を使う場合は「モーション管理・単独再生」で割り当てるか、「事前分類表をJSONから読み込む」で分類表を選択します。既存の割り当ても使えます。
+3. 自由会話には「設定」で「外部LLMを使う」をオンにし、HTTPS接続先とAPIキーを指定します。キーはメモリ内だけに保持し、アプリ終了後は再入力します。
 
-![Kebbi本体内のAndroidアプリとFastAPI、外部サービスの関係](kebbi-conversation/docs/diagrams/kebbi-components.png)
+実機の音声認識はNUWAのクラウドASR、自由会話の推論は外部LLMを使用するため、それぞれインターネット接続が必要です。
+Python版は過去の実験の再現・比較に利用できます。
+
+![Androidアプリ内の会話制御、NUWAサービス、外部LLMの関係](kebbi-conversation/docs/diagrams/kebbi-components.png)
 
 [ディレクトリ構成とMVVM](kebbi-conversation/README.md#ディレクトリ構成とmvvm) · [シーケンス図と実装の概要](kebbi-conversation/README.md) · [各コンポーネントの実装場所](kebbi-conversation/docs/architecture.md) · [テスト手順](kebbi-conversation/docs/testing.md)
 
@@ -31,7 +34,7 @@ USBデバッグを有効にしたKebbiをPCに接続し、同じディレクト�
 adb install -r app/build/outputs/apk/real/debug/app-real-debug.apk
 ```
 
-導入後はUSBを外して、[KebbiのTermuxでFastAPIを起動](kebbi-conversation/docs/setup.md)します。
+導入後はUSBを外し、Kebbiで「Kebbi Conversation」を開きます。
 実機を使わずに開発する場合は、[PCでモックを動かす手順](kebbi-conversation/README.md#手元のpcでモックを動かす)を参照してください。
 
 ### SDKとビルドの構成

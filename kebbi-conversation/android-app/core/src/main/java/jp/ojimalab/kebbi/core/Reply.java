@@ -50,6 +50,13 @@ public final class Reply {
     this.timing = "speech_start";
   }
 
+  static Reply planned(String language, List<Sentence> sentences, Map<String, Object> metrics) {
+    Sentence first = sentences.get(0);
+    String speech = String.join("en".equals(language) ? " " : "",
+        sentences.stream().map(item -> item.speech).toArray(String[]::new));
+    return new Reply(speech, first.gesture, language, first.motionId, sentences, metrics);
+  }
+
   public static Reply parse(String json) {
     JsonObject o = JsonParser.parseString(json).getAsJsonObject();
     String speech = string(o, "speech"),

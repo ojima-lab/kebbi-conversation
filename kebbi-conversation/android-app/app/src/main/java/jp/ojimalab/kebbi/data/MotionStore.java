@@ -3,6 +3,7 @@ package jp.ojimalab.kebbi.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.AtomicFile;
+import android.net.Uri;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -48,10 +49,24 @@ public final class MotionStore {
     prefs.edit().putString("mapping", registry.json()).apply();
   }
 
-  /** Validates the entire server response against the device, then replaces and saves it. */
-  public int installServerMapping(String body, Set<String> available, MotionRegistry registry) {
-    JsonObject response = JsonParser.parseString(body).getAsJsonObject();
-    MotionRegistry replacement = MotionRegistry.parse(response.get("mapping").toString());
+  /** Read the offline classifier's motion-mapping.json or a plain gesture_mapping.json. */
+  public MotionRegistry readMapping(Uri uri) throws IOException {
+    try (InputStream in = context.getContentResolver().openInputStream(uri);
+        ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      if (in == null) throw new IOException();
+      byte[] buffer = new byte[8192];
+      int count;
+      while ((count = in.read(buffer)) != -1) {
+        if (out.size() + count > 4 * 1024 * 1024) throw new IOException();
+        out.write(buffer, 0, count);
+      }
+      JsonObject data = JsonParser.parseString(out.toString("UTF-8")).getAsJsonObject();
+      return MotionRegistry.parse((data.has("mapping") ? data.get("mapping") : data).toString());
+    }
+  }
+
+  /** Validate every ID before changing either the active registry or the saved mapping. */
+  public void installMapping(MotionRegistry replacement, Set<String> available, MotionRegistry registry) {
     int count = 0;
     for (Gesture gesture : Gesture.values()) {
       for (Motion motion : replacement.entries(gesture)) {
@@ -60,10 +75,8 @@ public final class MotionStore {
       }
     }
     if (count == 0) throw new IllegalArgumentException("empty_mapping");
-    int gifCount = response.has("gif_count") ? response.get("gif_count").getAsInt() : 0;
     registry.replaceMappings(replacement);
     save(registry);
-    return gifCount;
   }
 
   public void writeCatalog(List<String> names) {

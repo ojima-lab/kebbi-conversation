@@ -273,10 +273,13 @@ public final class ConversationController implements MotionOutput.Events {
                       () -> {
                         if (current != token || state != State.PROCESSING) return;
                         generation.putAll(reply.generation);
-                        if (!options.replyModel.isEmpty() && !options.replyModel.equals(generation.get("reply_model"))) {
+                        String expectedModel = backend.isMock() ? "mock" : options.replyModel;
+                        if (!expectedModel.isEmpty() && !expectedModel.equals(generation.get("reply_model"))) {
                           fail("reply_model_mismatch"); return;
                         }
-                        if (options.categoryMotionSelection.equals("llm") && (!reply.sentencePlan || !"llm".equals(generation.get("motion_id_selection")))) {
+                        String expectedSelection = backend.isMock() ? "mock" : "llm";
+                        if (options.categoryMotionSelection.equals("llm") && (!reply.sentencePlan
+                            || !expectedSelection.equals(generation.get("motion_id_selection")))) {
                           fail("invalid_backend_response"); return;
                         }
                         event("llm_response_received");

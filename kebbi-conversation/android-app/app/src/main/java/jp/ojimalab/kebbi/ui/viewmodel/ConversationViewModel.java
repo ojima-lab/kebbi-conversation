@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import jp.ojimalab.kebbi.AndroidScheduler;
 import jp.ojimalab.kebbi.RobotFactory;
 import jp.ojimalab.kebbi.core.*;
@@ -31,15 +33,18 @@ public final class ConversationViewModel extends AndroidViewModel {
   private final LatencyStore latency;
   private final JsonTrace trace;
   private final MotionStore motions;
-  private ApiClient api;
+  private LocalConversationService service;
+  private final ExecutorService files = Executors.newSingleThreadExecutor();
+  private MotionRegistry pendingMapping;
+  private String apiKey = "";
   private RobotAdapter robot;
   private ConversationController controller;
   private MotionRegistry registry;
-  private boolean foreground, mappingRequested, mappingInFlight;
+  private boolean foreground;
   private long engine;
   private Snapshot turn;
   private List<String> motionNames = Collections.emptyList();
-  private String reply = "", lastLoggedTurn = "", error = "", backendStatus = "確認中";
+  private String reply = "", lastLoggedTurn = "", error = "", responseStatus = "確認中";
   private String mappingStatus = MAPPING_PENDING;
 
   public ConversationViewModel(Application application) {
@@ -72,6 +77,8 @@ public final class ConversationViewModel extends AndroidViewModel {
   @Override
   protected void onCleared() {
     onStop();
+    apiKey = "";
+    files.shutdownNow();
     super.onCleared();
   }
 
@@ -80,10 +87,8 @@ public final class ConversationViewModel extends AndroidViewModel {
     long current = ++engine;
     turn = null;
     reply = "";
-    backendStatus = "確認中";
+    responseStatus = "確認中";
     mappingStatus = MAPPING_PENDING;
-    mappingRequested = false;
-    mappingInFlight = false;
     String mappingError = "";
     try {
       registry = motions.load();
@@ -93,16 +98,20 @@ public final class ConversationViewModel extends AndroidViewModel {
     }
     ConnectionSettings config = settings.connection();
     try {
-      api = new ApiClient(config.url, config.token);
-    } catch (RuntimeException ignored) {
-      error = "API URLが不正です。設定を修正してください。";
-      backendStatus = "未接続";
+      service = config.live
+          ? LocalConversationService.live(scheduler, config.url, apiKey, config.motionModel)
+          : LocalConversationService.mock(scheduler);
+    } catch (IllegalArgumentException ignored) {
+      error = "設定でLLMの接続先とAPIキーを入力してください。";
+      responseStatus = "外部LLM（設定待ち）";
       publish();
       return;
     }
+    responseStatus = config.live ? "外部LLMに直接接続 / " + config.url : "アプリ内モック（LLM通信なし）";
+    refreshMappingStatus();
     robot = RobotFactory.create(getApplication(), scheduler);
     configureMock(DEFAULT_MOCK_INPUT);
-    controller = new ConversationController(robot, robot, robot, api, scheduler,
+    controller = new ConversationController(robot, robot, robot, service, scheduler,
         (turnId, event, fields) -> {
           if ("metrics".equals(event)) {
             latency.record(turnId, fields);
@@ -118,7 +127,6 @@ public final class ConversationViewModel extends AndroidViewModel {
     applyExperiment(settings.experiment());
     controller.connect();
     if (!mappingError.isEmpty()) showError(mappingError);
-    checkBackend();
   }
 
   private void endEngine() {
@@ -126,9 +134,9 @@ public final class ConversationViewModel extends AndroidViewModel {
     try {
       if (controller != null) controller.close();
     } finally {
-      if (api != null) api.close();
+      if (service != null) service.close();
       controller = null;
-      api = null;
+      service = null;
       robot = null;
       turn = null;
       motionNames = Collections.emptyList();
@@ -153,12 +161,12 @@ public final class ConversationViewModel extends AndroidViewModel {
       motionNames = Collections.unmodifiableList(new ArrayList<>(available));
       if (!motionNames.isEmpty()) motions.writeCatalog(motionNames);
     }
-    requestMapping();
+    applyPendingMapping();
     publish();
   }
 
   private void publish() {
-    screen.setValue(new ConversationUiState(turn, reply, error, backendStatus, mappingStatus,
+    screen.setValue(new ConversationUiState(turn, reply, error, responseStatus, mappingStatus,
         latency.latestText() + (latency.warning().isEmpty() ? "" : "\n" + latency.warning()),
         motionNames, "ja".equals(settings.language()) ? 1 : 0,
         SelectionOptions.REPLY_MODELS.indexOf(settings.replyModel()), settings.experiment()));
@@ -205,20 +213,6 @@ public final class ConversationViewModel extends AndroidViewModel {
       return;
     }
     if (controller.state() == State.IDLE) controller.connect();
-    checkBackend();
-  }
-
-  private void checkBackend() {
-    if (api == null) return;
-    long current = engine;
-    backendStatus = "確認中";
-    publish();
-    api.health(status -> scheduler.execute(() -> {
-      if (isCurrent(current)) {
-        backendStatus = status;
-        publish();
-      }
-    }));
   }
 
   public void showError(String message) {
@@ -230,13 +224,21 @@ public final class ConversationViewModel extends AndroidViewModel {
     return settings.connection();
   }
 
-  /** Returns false for an invalid URL, so the view can keep the settings dialog open. */
-  public boolean saveSettings(ConnectionSettings config) {
-    try (ApiClient validated = new ApiClient(config.url, "")) {
-      // Check the URL with the same parser that will be used for requests.
-    } catch (IllegalArgumentException ignored) {
-      return false;
+  public boolean hasKey() {
+    return !apiKey.isEmpty();
+  }
+
+  public boolean saveSettings(ConnectionSettings config, String enteredKey) {
+    String key = enteredKey;
+    if (config.live && key.isEmpty() && config.url.equals(settings.connection().url)) key = apiKey;
+    if (config.live) {
+      try {
+        LocalConversationService.validate(config.url, key, config.motionModel);
+      } catch (IllegalArgumentException ignored) {
+        return false;
+      }
     }
+    apiKey = config.live ? key : "";
     endEngine();
     error = "";
     settings.saveConnection(config);
@@ -297,43 +299,40 @@ public final class ConversationViewModel extends AndroidViewModel {
     return text.toString();
   }
 
-  public void reloadMapping() {
-    mappingRequested = false;
-    requestMapping();
-  }
-
-  private void requestMapping() {
-    if (mappingRequested || mappingInFlight || api == null || motionNames.isEmpty()
-        || controller.state() != State.IDLE) return;
-    mappingRequested = true;
-    mappingInFlight = true;
-    long current = engine;
-    api.mapping(body -> scheduler.execute(() -> {
-      if (!isCurrent(current)) return;
-      mappingInFlight = false;
-      if (controller.state() != State.IDLE) {
-        mappingRequested = false;
-        return;
+  public void importMapping(Uri uri) {
+    files.execute(() -> {
+      try {
+        MotionRegistry replacement = motions.readMapping(uri);
+        scheduler.execute(() -> {
+          pendingMapping = replacement;
+          mappingStatus = "② 事前分類表: SDK一覧の取得待ち";
+          applyPendingMapping();
+          publish();
+        });
+      } catch (IOException | RuntimeException ignored) {
+        scheduler.execute(() -> showError("分類表のJSONを読み込めません。設定は変更していません。"));
       }
-      applyMapping(body);
-      publish();
-    }), message -> scheduler.execute(() -> {
-      if (!isCurrent(current)) return;
-      mappingInFlight = false;
-      mappingStatus = "② " + message;
-      publish();
-    }));
+    });
   }
 
-  private void applyMapping(String body) {
+  // The document picker may stop the Activity. Wait for the new SDK connection before validating.
+  private void applyPendingMapping() {
+    if (pendingMapping == null || controller == null || motionNames.isEmpty()
+        || controller.state() != State.IDLE) return;
     try {
-      Set<String> available = controller.motions();
-      int gifCount = motions.installServerMapping(body, available, registry);
-      mappingStatus = "② 事前分類表: 適用済み / SDK " + available.size() + "動作 / GIF "
-          + gifCount + "件・その他は名称等の暫定分類";
-    } catch (RuntimeException ignored) {
-      mappingStatus = "② 事前分類表: 不正な表のため未適用";
+      motions.installMapping(pendingMapping, controller.motions(), registry);
+      refreshMappingStatus();
+    } catch (IllegalArgumentException ignored) {
+      mappingStatus = "② 事前分類表: 空またはSDKにない動作を含むため未適用";
     }
+    pendingMapping = null;
+  }
+
+  private void refreshMappingStatus() {
+    int count = 0;
+    for (Gesture g : Gesture.values()) count += registry.entries(g).size();
+    mappingStatus = count == 0 ? "② 分類なし。JSONを読み込むか、動作を割り当ててください。"
+        : "② 端末内のカテゴリ割り当て: " + count + "件";
   }
 
   public void refreshMotions() {
@@ -381,6 +380,8 @@ public final class ConversationViewModel extends AndroidViewModel {
       return false;
     }
     motions.save(registry);
+    refreshMappingStatus();
+    publish();
     return true;
   }
 
@@ -388,6 +389,8 @@ public final class ConversationViewModel extends AndroidViewModel {
     if (registry == null) return;
     registry.remove(gesture, id);
     motions.save(registry);
+    refreshMappingStatus();
+    publish();
   }
 
   public String latencyWarning() { return latency.warning(); }

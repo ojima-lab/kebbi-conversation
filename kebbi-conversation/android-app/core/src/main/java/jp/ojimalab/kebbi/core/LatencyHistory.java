@@ -34,7 +34,7 @@ public final class LatencyHistory {
     e.motionId = text(fields.get("motion_id"), 200);
     e.replyModel = model(fields.get("reply_model"));
     e.motionModel = model(fields.get("motion_model"));
-    e.motionIdSelection = allowed(fields.get("motion_id_selection"), "legacy", "rule", "llm");
+    e.motionIdSelection = allowed(fields.get("motion_id_selection"), "legacy", "rule", "llm", "mock");
     e.replyReasoningEffort = allowed(fields.get("reply_reasoning_effort"), "", "none", "low");
     Object count=fields.get("sentence_count");
     if (count instanceof Number) e.sentenceCount=Math.max(0,Math.min(6,((Number)count).intValue()));
@@ -116,7 +116,7 @@ public final class LatencyHistory {
   private static String modelCondition(Entry e) {
     return e.replyModel.isEmpty() ? "従来・一括生成" : "返答 " + e.replyModel + " / 推論 " + (e.replyReasoningEffort.isEmpty() ? "未記録" : e.replyReasoningEffort)
         + " / 動作 " + (e.motionModel.isEmpty() ? "未計測" : e.motionModel)
-        + " / ID選択 " + ("llm".equals(e.motionIdSelection) ? "LLM" : "rule".equals(e.motionIdSelection) ? "端末ルール" : "従来記録");
+        + " / ID選択 " + ("llm".equals(e.motionIdSelection) ? "LLM" : "rule".equals(e.motionIdSelection) ? "端末ルール" : "mock".equals(e.motionIdSelection) ? "モック" : "従来記録");
   }
 
   /** Averages never mix input paths, failures or non-conversation diagnostics. */

@@ -8,7 +8,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
-import android.text.method.PasswordTransformationMethod;
+import android.view.View;
+import android.view.WindowManager;
 import android.widget.*;
 import androidx.activity.ComponentActivity;
 import androidx.lifecycle.ViewModelProvider;
@@ -26,7 +27,7 @@ import jp.ojimalab.kebbi.ui.viewmodel.ConversationViewModel.MotionAssignment;
 public final class ConversationActivity extends ComponentActivity {
   private ConversationViewModel model;
   private LinearLayout root;
-  private TextView sdkStatus, backendStatus, stateStatus, userText, replyText, selection, errorText;
+  private TextView sdkStatus, responseStatus, stateStatus, userText, replyText, selection, errorText;
   private TextView latencyLatest, mappingStatus;
   private EditText input;
   private Spinner testGesture, experiment, conversationLanguage, replyModel;
@@ -43,7 +44,8 @@ public final class ConversationActivity extends ComponentActivity {
   @Override
   public void onCreate(Bundle saved) {
     super.onCreate(saved);
-    model = new ViewModelProvider(this).get(ConversationViewModel.class);
+    model = new ViewModelProvider(this, new ViewModelProvider.AndroidViewModelFactory(getApplication()))
+        .get(ConversationViewModel.class);
     buildUi();
     model.screen().observe(this, this::render);
   }
@@ -124,7 +126,7 @@ public final class ConversationActivity extends ComponentActivity {
     label(root, "Kebbi Conversation · " + (model.isRealDevice() ? "実機モード" : "モックモード"), 24)
         .setTypeface(null, Typeface.BOLD);
     sdkStatus = label(root, "SDK: 接続待ち", 16);
-    backendStatus = label(root, "バックエンド: 確認中", 16);
+    responseStatus = label(root, "応答処理: 確認中", 16);
     stateStatus = label(root, "状態: IDLE", 18);
     stateStatus.setId(1007);
     errorText = label(root, "", 15);
@@ -151,7 +153,19 @@ public final class ConversationActivity extends ComponentActivity {
           .setPositiveButton("閉じる", null).show();
     });
     mappingStatus = label(root, "② 事前分類表: 確認待ち", 14);
-    button(root, "事前分類表を再取得", model::reloadMapping);
+    button(root, "事前分類表をJSONから読み込む", () -> {
+      model.stop();
+      new AlertDialog.Builder(this).setTitle("事前分類表の読み込み")
+          .setMessage("選んだファイルで現在の動作の割り当てを置き換えます。")
+          .setNegativeButton("キャンセル", null)
+          .setPositiveButton("ファイルを選択", (dialog, which) -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            try { startActivityForResult(intent, 12); }
+            catch (ActivityNotFoundException e) { model.showError("ファイルを選ぶアプリがありません。"); }
+          }).show();
+    });
     listen = button(root, "会話を開始（返答後も自動で聞き取り）", () -> startAsr(false));
     listen.setId(1001);
     button(root, "会話を終了 / 停止", model::stop);
@@ -177,7 +191,7 @@ public final class ConversationActivity extends ComponentActivity {
     asrOnly = button(root, "ASRのみ", () -> startAsr(true));
     motionButton = button(root, "モーション管理・単独再生", this::showMotions);
     button(root, "設定", this::settings);
-    button(root, "接続を確認 / SDK再接続", model::reconnect);
+    button(root, "SDK再接続", model::reconnect);
     button(root, "新しい会話（履歴を破棄）", model::newSession);
     button(
         root,
@@ -228,7 +242,7 @@ public final class ConversationActivity extends ComponentActivity {
   private void render(ConversationUiState state) {
     sdkStatus.setText("SDK: " + (state.connected ? "接続済み" : "接続待ち / 再接続が必要")
         + (model.isRealDevice() ? "" : " (MockRobotAdapter)"));
-    backendStatus.setText("バックエンド: " + state.backendStatus);
+    responseStatus.setText("応答処理: " + state.responseStatus);
     mappingStatus.setText(state.mappingStatus);
     stateStatus.setText("状態: " + state.turnState
         + (state.turnState == State.LISTENING ? "（聞き取り中：話しかけてください）" : "")
@@ -287,6 +301,11 @@ public final class ConversationActivity extends ComponentActivity {
 
   @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode == 12) {
+      if (resultCode == RESULT_OK && data != null && data.getData() != null)
+        model.importMapping(data.getData());
+      return;
+    }
     if (requestCode != 11) return;
     String csv = pendingCsv; pendingCsv = null;
     if (resultCode != RESULT_OK || data == null || data.getData() == null || csv == null) return;
@@ -322,18 +341,27 @@ public final class ConversationActivity extends ComponentActivity {
     model.stop();
     ConnectionSettings config = model.connectionSettings();
     LinearLayout p = panel();
-    label(p, "接続と言語", 19);
-    EditText url = edit(p, "バックエンドURL", config.url);
-    EditText token = edit(p, "バックエンドの共有トークン", config.token);
-    token.setTransformationMethod(PasswordTransformationMethod.getInstance());
-    if (model.isRealDevice()) {
-      button(p, "Kebbi本体のFastAPIに切り替える", () -> {
-        if (!SettingsStore.DEVICE_URL.equals(url.getText().toString().trim())) token.setText("");
-        url.setText(SettingsStore.DEVICE_URL);
-      });
-      label(p, "本体で使う場合はTermuxでFastAPIを起動し、BACKEND_TOKENを共有トークン欄に入力します。", 14);
-    }
-    label(p, "LLMのAPIキーはこの画面に入力しません。サーバーの環境変数で管理します。", 14);
+    CheckBox live = check(p, "外部LLMを使う（オフでアプリ内モック）", config.live);
+    label(p, "オンにすると、入力文・会話履歴・動作候補を指定した接続先に送ります。", 14);
+    LinearLayout llm = panel();
+    p.addView(llm);
+    label(llm, "Chat CompletionsのベースURL（HTTPS）", 15);
+    EditText url = edit(llm, SettingsStore.DEFAULT_URL, config.url);
+    url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+    label(llm, "動作選択モデル", 15);
+    EditText motionModel = edit(llm, SettingsStore.DEFAULT_MOTION_MODEL, config.motionModel);
+    motionModel.setSingleLine(true);
+    label(llm, "APIキーは保存されません。アプリ終了時やモックへの切替時に破棄します。", 14);
+    EditText key = edit(llm, model.hasKey() ? "APIキー（同じURLなら空欄で継続）" : "APIキー", "");
+    key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    key.setSaveEnabled(false);
+    key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    llm.setVisibility(config.live ? View.VISIBLE : View.GONE);
+    live.setOnCheckedChangeListener((view, checked) -> {
+      llm.setVisibility(checked ? View.VISIBLE : View.GONE);
+      if (!checked) key.setText("");
+    });
+    label(p, "会話の言語", 16);
     Spinner lang = spinner(p, Arrays.asList("English（英語）", "日本語"));
     lang.setSelection(config.language.equals("ja") ? 1 : 0);
     CheckBox motion = check(p, "ジェスチャーモーションを有効化", config.motion);
@@ -361,18 +389,22 @@ public final class ConversationActivity extends ComponentActivity {
             .setNegativeButton("キャンセル", null)
             .setPositiveButton("保存", null)
             .create();
+    d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    d.setOnDismissListener(ignored -> key.setText(""));
     d.setOnShowListener(
         ignored ->
             d.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(
                     v -> {
                       ConnectionSettings selected = new ConnectionSettings(
-                          url.getText().toString().trim(), token.getText().toString(),
+                          live.isChecked(), live.isChecked() ? url.getText().toString().trim() : config.url,
+                          live.isChecked() ? motionModel.getText().toString().trim() : config.motionModel,
                           lang.getSelectedItemPosition() == 1 ? "ja" : "en", motion.isChecked(),
                           log.isChecked(), persist.isChecked(), content.isChecked(),
                           fault.getSelectedItem().toString());
-                      if (!model.saveSettings(selected)) {
-                        url.setError("http(s)のURLを指定してください");
+                      if (!model.saveSettings(selected, key.getText().toString().trim())) {
+                        key.setError("HTTPSのURL、モデル名、APIキーを確認してください。URL変更時はキーを再入力します。");
+                        key.requestFocus();
                         return;
                       }
                       d.dismiss();

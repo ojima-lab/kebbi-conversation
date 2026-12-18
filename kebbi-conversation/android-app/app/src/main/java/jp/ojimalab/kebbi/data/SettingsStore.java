@@ -2,22 +2,22 @@ package jp.ojimalab.kebbi.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import jp.ojimalab.kebbi.RobotFactory;
 import jp.ojimalab.kebbi.core.SelectionOptions;
 
 /** Persists the settings used by the existing app installations. */
 public final class SettingsStore {
-  public static final String DEVICE_URL = "http://127.0.0.1:8000";
-  private static final String EMULATOR_URL = "http://10.0.2.2:8000";
+  public static final String DEFAULT_URL = "https://api.openai.com/v1";
+  public static final String DEFAULT_MOTION_MODEL = SelectionOptions.REPLY_MODELS.get(0);
 
   public static final class ConnectionSettings {
-    public final String url, token, language, mockFault;
-    public final boolean motion, log, persist, content;
+    public final String url, motionModel, language, mockFault;
+    public final boolean live, motion, log, persist, content;
 
-    public ConnectionSettings(String url, String token, String language, boolean motion,
+    public ConnectionSettings(boolean live, String url, String motionModel, String language, boolean motion,
         boolean log, boolean persist, boolean content, String mockFault) {
       this.url = url;
-      this.token = token;
+      this.live = live;
+      this.motionModel = motionModel;
       this.language = language;
       this.motion = motion;
       this.log = log;
@@ -34,16 +34,17 @@ public final class SettingsStore {
   }
 
   public ConnectionSettings connection() {
-    String defaultUrl = RobotFactory.REAL ? DEVICE_URL : EMULATOR_URL;
-    return new ConnectionSettings(prefs.getString("url", defaultUrl),
-        prefs.getString("token", ""), language(),
+    return new ConnectionSettings(prefs.getBoolean("llm_live", false),
+        prefs.getString("llm_url", DEFAULT_URL), prefs.getString("motion_model", DEFAULT_MOTION_MODEL),
+        language(),
         prefs.getBoolean("motion", true), prefs.getBoolean("log", true),
         prefs.getBoolean("persist", false), prefs.getBoolean("content", false),
         prefs.getString("mock_fault", "none"));
   }
 
   public void saveConnection(ConnectionSettings settings) {
-    prefs.edit().putString("url", settings.url).putString("token", settings.token)
+    prefs.edit().putBoolean("llm_live", settings.live).putString("llm_url", settings.url)
+        .putString("motion_model", settings.motionModel)
         .putString("language", settings.language).putBoolean("motion", settings.motion)
         .putBoolean("log", settings.log).putBoolean("persist", settings.persist)
         .putBoolean("content", settings.content).putString("mock_fault", settings.mockFault).apply();

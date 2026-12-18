@@ -12,14 +12,14 @@ import org.robolectric.annotation.Config;
 @Config(sdk = 28)
 public class SettingsStoreTest {
   @Test
-  public void newInstallationUsesLocalhostAndExistingConnectionWinsOnUpgrade() {
+  public void localByDefaultAndNeverReusesLegacyCredentials() {
     SettingsStore settings = new SettingsStore(RuntimeEnvironment.getApplication());
-    assertEquals("http://127.0.0.1:8000", settings.connection().url);
+    assertEquals(false, settings.connection().live);
 
     settings.preferences().edit().putString("url", "https://example.org")
         .putString("token", "saved-token").commit();
     SettingsStore restored = new SettingsStore(RuntimeEnvironment.getApplication());
-    assertEquals("https://example.org", restored.connection().url);
-    assertEquals("saved-token", restored.connection().token);
+    assertEquals(SettingsStore.DEFAULT_URL, restored.connection().url);
+    assertEquals(false, restored.connection().live);
   }
 }

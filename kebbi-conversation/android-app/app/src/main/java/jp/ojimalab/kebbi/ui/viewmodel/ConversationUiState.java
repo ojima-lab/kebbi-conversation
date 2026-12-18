@@ -10,12 +10,12 @@ public final class ConversationUiState {
   public final State turnState;
   public final boolean connected, ttsDone, motionDone, continuous;
   public final boolean canEditConversation, canStartTurn;
-  public final String input, reply, motion, error, backendStatus, mappingStatus, latestLatency;
+  public final String input, reply, motion, error, responseStatus, mappingStatus, latestLatency;
   public final Gesture gesture;
   public final int languageIndex, replyModelIndex, experimentIndex, sentenceIndex, sentenceCount;
   public final List<String> motionNames;
 
-  ConversationUiState(Snapshot turn, String reply, String error, String backendStatus,
+  ConversationUiState(Snapshot turn, String reply, String error, String responseStatus,
       String mappingStatus, String latestLatency, List<String> motionNames, int languageIndex,
       int replyModelIndex, int experimentIndex) {
     turnState = turn == null ? State.IDLE : turn.state;
@@ -32,7 +32,7 @@ public final class ConversationUiState {
     sentenceCount = turn == null ? 0 : turn.sentenceCount;
     this.reply = reply;
     this.error = error;
-    this.backendStatus = backendStatus;
+    this.responseStatus = responseStatus;
     this.mappingStatus = mappingStatus;
     this.latestLatency = latestLatency;
     this.motionNames = motionNames;

@@ -2,13 +2,23 @@
 
 ## 自動テスト
 
+Android統合版だけを確認する場合は、`kebbi-conversation/android-app` で次を実行します。Python環境とAPIキーは不要です。
+
+```bash
+./gradlew :core:test :app:testMockDebugUnitTest :app:assembleMockDebug
+```
+
+`ConversationPlannerTest` は模擬応答を使い、文の分割、履歴の送信範囲、動作なし、カテゴリ内選択、直接選択、不正な候補番号の拒否を確認します。`LocalConversationServiceTest` は履歴の上限・期限・リセット・キャンセルを確認します。画面テストはモック会話、分類表の適用、キーの非永続化を含みます。
+
+### Python版も含めた検証
+
 リポジトリ直下で `bash kebbi-conversation/scripts/verify.sh` を実行します。
 バックエンドの仮想環境が別の場所の場合は `KEBBI_PYTHON=/path/to/python` で指定できます。
 実機版もビルドする場合は `KEBBI_VERIFY_REAL=true` を追加してください。
 
 - Python: モック/外部互換APIの応答検証、未知カテゴリ、不正入力、上流エラー/タイムアウト、履歴・TTL・容量・直列化、任意の共有トークン、ログの本文・キーレダクション
 - Java: 状態遷移、モーション存在確認、複数候補・有効化・クールダウン、TTS先/モーション先、重複・遅延・停止後の通知、ASR/LLM/再生タイムアウト、SDK切断、TTS失敗、動作失敗時のTTS継続
-- HTTP結合: 実際のFastAPIを一時ポートで起動し、JavaのHTTPクライアント→モックLLM→MockRobotAdapter→両完了→IDLEとmetricsまで、カテゴリ7種/15種/ID直接選択の3条件で確認
+- 旧版のHTTP結合: 実際のFastAPIを一時ポートで起動し、JavaのHTTPクライアント→モックLLM→MockRobotAdapter→両完了→IDLEとmetricsまで、カテゴリ7種/25種/ID直接選択の3条件で確認
 - APK: mockDebugと、指定時にはrealDebugの接続先設定テストとビルド
 
 単独で `./gradlew :core:test` だけを実行した場合、HTTP結合テストは接続先がないためskipします。
@@ -17,8 +27,8 @@
 
 ## Android画面でのモック確認
 
-1. backendをモックモードで起動し、mockDebugをエミュレータへインストール。
-2. 設定でAPI URLを指定。「接続を確認」でSDK接続済み、バックエンド接続済み(mock)を確認。
+1. mockDebugをエミュレータへインストールします。
+2. 「SDK: 接続済み」と「応答処理: アプリ内モック」を確認します。
 3. `Hello, Kebbi!` を入力し「テキストで会話」。greet / mock_wave / SPEAKINGを経てIDLEに戻ること。
 4. `I got 100 points!` でpraise / mock_praiseを確認。同じ動作をすぐ繰り返すとクールダウンで動作なしになること。
 5. 日本語に切り替えて `こんにちは`、TTS単独、ASR単独、同時実行、モーション単独を確認。
@@ -37,15 +47,12 @@ ARM64 Linux上でTermux版のPRootとPRoot-Distro 5.11.0を使い、Python 3.11�
 `127.0.0.1:8000` だけで待ち受け、トークンなし・不一致は401、正しいトークンは200となり、日本語のモック応答と文ごとの動作IDを取得しました。
 外部LLM用の設定ではローカルの模擬Chat Completions APIと通信しました。実サービスへの接続と、Kebbi実機上でのTermux・NUWA SDKの同時動作は未確認です。
 
-### 本体内FastAPIの実機確認手順
+## アプリ統合版の実機確認手順（0.10.0）
 
-1. [セットアップ](setup.md)後、USBを外し、PCでサーバーやポート転送を動かしていない状態にします。
-2. Termuxで `start` を実行し、別のセッションから `check` で `接続済み (mock)` を確認します。
-3. アプリの共有トークンを一度誤った値にして接続が拒否されること、正しい値で再接続し、日本語のテキストにモック応答が返ることを確認します。
-4. Wi-Fi接続中に外部LLM設定へ切り替え、音声認識、返答、TTSとモーション、次の聞き取りを確認します。数往復してTermuxが終了していないことも確認します。
-5. Kebbiの再起動後、Termuxで `start` を再実行します。アプリの接続設定は残り、以前のサーバー内履歴は消えていることを確認します。
-
-以下の過去の実機確認記録は、Termuxでの動作確認とは区別してください。
+1. [セットアップ](setup.md)後、PCやTermuxを使わずに起動し、日本語と英語で固定応答を確認します。
+2. 分類表の読み込みと手動割り当てを試します。未登録IDを含む分類表で既存設定が変わらないことを確認します。
+3. 利用できる外部LLMを設定し、同じ話題で2往復した後、「新しい会話」で履歴が切り替わることを確認します。
+4. 各実験条件で動作とCSVを確認します。停止後の応答を読み上げないこと、プロセスの終了後にはキーを再入力するまで外部LLMに接続しないことを確認します。
 
 ## 実機確認チェックリスト
 

@@ -22,6 +22,8 @@ public final class RuntimePorts {
   }
 
   public interface Backend {
+    default boolean isMock() { return false; }
+
     interface Result {
       void success(Reply reply);
 

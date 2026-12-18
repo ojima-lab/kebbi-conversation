@@ -2,29 +2,9 @@
 
 ## 実機での配置
 
-Kebbi上でAndroidアプリとTermuxのFastAPIを別々に起動します。FastAPIの待ち受けは `127.0.0.1:8000` に限定し、端末内のリクエストにも共有トークンを要求します。
-会話アプリを閉じてもTermuxのプロセスは独立しています。Androidによるプロセス終了や端末の再起動後は[起動手順](setup.md)に従います。
+0.10.0から会話を管理するプロセスはAndroidアプリに統合しています。Javaの `core` モジュールが履歴の保持、外部LLMの呼び出し、文ごとの動作選択を担当します。Python版は比較実験と旧APIのテストに使います。
 
-```mermaid
-flowchart TD
-  subgraph Kebbi[Kebbi本体]
-    subgraph Android[会話アプリ]
-      Input[テキスト入力] --> Controller[ConversationController]
-      Adapter[RealRobotAdapter + NUWA SDK] -->|認識結果| Controller
-      Controller --> HTTP[ApiClient]
-      Controller -->|読み上げ・検証済みの動作| Adapter
-    end
-    subgraph Termux[Termux / PRoot-Distro]
-      API[FastAPI] <--> History[会話履歴]
-      API <--> Llm[返答生成・動作選択 / mock]
-    end
-    HTTP -->|127.0.0.1:8000| API
-    API -->|文ごとの返答と動作| Controller
-    Adapter <--> Service[NUWA端末サービス]
-  end
-  Service <-->|発話音声・認識結果| ASR[NUWAクラウドASR]
-  Llm <-->|外部LLM使用時のみ| Provider[OpenAI互換LLM]
-```
+![Androidアプリ内のコンポーネントと外部サービス](diagrams/kebbi-components.png)
 
 ### UMLコンポーネントと実装ファイル
 
@@ -36,11 +16,10 @@ flowchart TD
 | 会話の状態・実行順 | [ConversationController.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/ConversationController.java) |
 | 実機アダプター | [RealRobotAdapter.java](../android-app/app/src/real/java/jp/ojimalab/kebbi/RealRobotAdapter.java) |
 | NUWA Robot SDK・端末サービス・クラウドASR | [app/build.gradle](../android-app/app/build.gradle) が参照するメーカーのAAR、端末に搭載済みのサービス、NUWAの外部サービス。接続処理は実機アダプターにあります。 |
-| HTTPクライアント・接続先 | [ApiClient.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/ApiClient.java)・[SettingsStore.java](../android-app/app/src/main/java/jp/ojimalab/kebbi/data/SettingsStore.java) |
-| Termuxでの環境構築・起動 | [kebbi-backend.sh](../scripts/kebbi-backend.sh)・[on_device.py](../backend/on_device.py) |
-| 会話API・データ形式 | [main.py](../backend/app/main.py) の `POST /api/respond` ・[models.py](../backend/app/models.py) |
-| 返答生成・動作選択・外部LLM呼び出し | [llm.py](../backend/app/llm.py)・[combined_generation.py](../backend/app/combined_generation.py)・[settings.py](../backend/app/settings.py) |
-| 会話履歴 | [sessions.py](../backend/app/sessions.py) の `Sessions`。FastAPIプロセス内だけに保持します。 |
+| 会話履歴・実行管理 | [LocalConversationService.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/LocalConversationService.java) が `RuntimePorts.Backend` を実装します。 |
+| 返答生成・文ごとの動作選択 | [ConversationPlanner.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/ConversationPlanner.java)・[Reply.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/Reply.java) |
+| 動作候補・再生可否 | [MotionRegistry.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/MotionRegistry.java)・[MotionStore.java](../android-app/app/src/main/java/jp/ojimalab/kebbi/data/MotionStore.java) |
+| HTTPS通信・接続先 | [ChatCompletionsClient.java](../android-app/core/src/main/java/jp/ojimalab/kebbi/core/ChatCompletionsClient.java)・[SettingsStore.java](../android-app/app/src/main/java/jp/ojimalab/kebbi/data/SettingsStore.java) |
 
 ## Android画面のMVVM
 
@@ -51,7 +30,7 @@ flowchart TD
 | `ui/view` | ウィジェット、設定・モーション・履歴のダイアログ、マイク権限、CSV保存先の選択 |
 | `ui/viewmodel` | 画面操作の処理、会話エンジンの起動と終了、状態の公開 |
 | `data` | 端末設定・モーション表・計測履歴・ログの永続化 |
-| `android-app/core` | 会話の状態遷移、発話と動作の制御、バックエンドとの契約、音声・動作のインターフェース |
+| `android-app/core` | 会話の状態遷移、発話と動作の制御、会話履歴・応答計画・LLM通信、音声・動作のインターフェース |
 
 画面がバックグラウンドに移ったときは会話エンジンを停止します。前の接続から遅れて返る通信結果はViewModelの接続世代で除外します。AndroidのアプリIDと既存の起動コンポーネント名 `jp.ojimalab.kebbi.MainActivity` は維持し、そのコンポーネントから新しい会話画面を開きます。
 
@@ -85,36 +64,33 @@ SPEAKING中は文ごとに発声と動作を進め、文末で長い動作を止
 すべての状態変更は同じUIスケジューラーへ集約します。HTTPは専用Executorで実行し、応答はUIへ戻します。
 コアは単調時計と遅延スケジューラーを注入する構造で、時間を進める決定的テストが可能です。
 会話コントローラーの待ち時間はASRが15秒、文ごとの発話・モーションが45秒、動作開始通知が8秒、文間のSDK再接続が10秒です。
-FastAPIへの要求は、返答モデルの指定時はカテゴリ選択で67秒、ID直接選択で47秒、モデル未指定時は25秒で打ち切ります。
-同じモーションのクールダウンは全カテゴリを通じて適用します。同じ返答内の文ごとの再選択は許可します。カテゴリの複数候補は未使用・前回再生が古い順で選びます。
+応答生成の処理全体は、返答モデルの指定時はカテゴリ選択で67秒、ID直接選択で47秒、モデル未指定時は25秒で打ち切ります。
+同じモーションのクールダウンは全カテゴリを通じて適用します。同じ返答内の文ごとの再選択は許可します。カテゴリ内の候補は動作選択モデルに提示し、選択結果をアプリで検証します。
 
 世代番号で停止前のHTTP結果やロボットイベントを無視し、同じ完了・開始イベントは一度だけ受け付けます。
 NUWAのコールバックには処理IDがないため、RealRobotAdapterは完了・停止後にSDKインスタンスを破棄して再接続します。
 古いインスタンスの通知を接続世代で除外しますが、メーカーサービス内部の再送・配送の保証までは検証できていません。
 SDK再接続中は開始操作を無効にします。セッションIDは再接続で変更せず、会話履歴を継続します。
 
-## API契約
+## 会話履歴と外部通信
 
-`POST /api/respond` はsession_id、text、language、任意のconversation_id（UUID）、available_gesturesを受け取ります。
-応答は `speech`（1〜400字）、`gesture`、`language`（en/ja）、`timing`（speech_start）のJSONです。
-未知のラベルや端末が利用できないカテゴリはnoneへ変換します。不正JSON・型・言語・タイミング・長すぎる発話は拒否します。
-APIのエラー応答やログには入力値や上流のエラー本文を含めません。
-`GET /health` と `DELETE /api/sessions/{session_id}` も用意しています。任意の共有トークンを設定できます。
+1. `LocalConversationService` は外部LLM利用時に、直近6往復をメモリ内に保持します。最後の成功から15分経過したとき、新しい会話を開始したとき、言語・モデル・実験条件の切替時、画面停止時に消去します。失敗した要求や停止後に到着した結果は履歴に追加しません。
+2. `ConversationPlanner` が入力と履歴から返答文を生成します。文数は1〜6、全体は400文字以内です。動作選択の呼び出しには対象文と候補情報だけを渡します。
+3. カテゴリ経由では全ての文のカテゴリを一度に選択し、次に各文のカテゴリ内の候補番号を一度に選びます。直接選択では全候補を1回だけ提示します。動作なしの場合は番号を `null` とし、候補がない段階は省略します。
+4. アプリが番号を検証し、提示したリストから正確なIDを取り出します。再生時にも `ConversationController` がSDKの一覧、カテゴリ、クールダウンを確認します。
 
-履歴はプロセス内LRU＋非活動期限で保持し、同一セッションのリクエストを直列化します。使用中のセッションは退避しません。
-期限切れの除去は次の会話リクエスト時に行います。単一ワーカーの研究用構成です。
-複数プロセスへの水平分散、ユーザーごとのアカウント認証、永続データベースは含みません。
+`ChatCompletionsClient` はHTTPSで `POST /chat/completions` を呼び、リダイレクトを禁止します。APIキーはアプリの設定ファイルに保存しません。モック時は固定応答を使い、LLMへ通信しません。実機でのクラウドASRの通信は独立しています。
 
 ## 時間計測
 
-各ターンにランダムUUIDを割り当て、端末はelapsedRealtime、サーバーはtime.monotonicを使います。
+各ターンにランダムUUIDを割り当て、会話コントローラーはelapsedRealtime、応答生成の各段階はSystem.nanoTimeで経過時間を計測します。
 ASR開始/完了、LLM要求/応答、TTS要求/開始通知/完了、モーション要求/開始通知/完了を区別します。
 metricsにASR・LLM・ターンの時間、発話/モーション開始遅延、両開始通知の時刻差を記録します。
 開始通知がない場合の数値は省略し、要求時刻からの指標を別フィールドで記録します。
-端末とサーバーの絶対時刻は減算しません。TTS開始要求と実際の音の開始は別の概念です。
+TTS開始要求と実際の音の開始は別の概念です。
 
 ## 選択方式
 
-カテゴリ経由（従来7種/拡張15種）と、候補IDをLLMが直接選ぶ方式を要求ごとに選択できます。キーはバックエンドにだけ保持します。条件間の会話履歴は分離し、端末でも条件変更時に新しいセッションを作ります。候補・契約・比較手順は [実験手順](experiments.md) を参照してください。
+カテゴリ経由（従来7種/拡張25種）と、候補IDをLLMが直接選ぶ方式を要求ごとに選択できます。条件間の会話履歴は分離し、端末でも条件変更時に新しいセッションを作ります。候補・契約・比較手順は [実験手順](experiments.md) を参照してください。
 
 0.5系の文単位出力と自動聞き取り・停止の仕様は [継続会話](sentence-conversation.md) を参照してください。
