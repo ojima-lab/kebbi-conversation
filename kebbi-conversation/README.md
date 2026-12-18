@@ -11,33 +11,28 @@ Termuxで `bash scripts/kebbi-backend.sh setup` を初回に実行し、`bash sc
 アプリの「設定」に共有トークンを保存します。実機版の初期URLは `http://127.0.0.1:8000` です。
 Kebbiを再起動した場合はTermuxで再び `start` を実行してください。会話中にPCやUSB接続は不要です。
 
-## PC・Codespacesでモックを動かす
+## 手元のPCでモックを動かす
 
-リポジトリ直下でバックエンドの依存関係を準備します。CodespacesではJava 17・Gradle・Android SDKが既に利用できます。
+PCの `python3` がPython 3.11〜3.13であることを確認し、リポジトリ直下で実行します。
+Androidアプリも動かす場合は、[Androidの開発環境](docs/setup.md#androidビルド)とエミュレータを用意します。
 
 ```bash
 bash kebbi-conversation/scripts/setup.sh
 cd kebbi-conversation/backend
-.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-初期設定はモックLLMです。別のターミナルで確認します。
+初期設定はモックLLMです。別のターミナルをリポジトリ直下で開き、応答を確認します。
 
 ```bash
 curl http://127.0.0.1:8000/health
 curl -H 'Content-Type: application/json' http://127.0.0.1:8000/api/respond \
   -d '{"session_id":"demo","text":"Hello, Kebbi!","language":"en"}'
-cd kebbi-conversation/android-app
-./gradlew :app:assembleMockDebug
 ```
 
-APK: `android-app/app/build/outputs/apk/mock/debug/app-mock-debug.apk`。
-Android Studioで `android-app` を開き、Build Variantを `mockDebug` にして起動することもできます。
-アプリの「設定」でバックエンドURLを指定し、テキストを入力して「テキストで会話」を押します。
-`greet → mock_wave` などはモック専用IDで、実機IDではありません。
-
-ブラウザでAndroid画面を操作する場合は、[CodespacesのAndroid画面起動手順](docs/cloud-android.md)を参照してください。
-MacへのSDK・エミュレータのインストールは不要です。
+Android Studioで `kebbi-conversation/android-app` を開き、Build Variantを `mockDebug` にしてエミュレータで実行します。
+アプリの接続先は初期値の `http://10.0.2.2:8000` です。テキストを入力して「テキストで会話」を押します。
+`mock_wave` などはモック専用の動作IDです。終了時はFastAPIを起動したターミナルで `Ctrl+C` を押します。
 
 ## 構成
 
@@ -81,7 +76,7 @@ cd kebbi-conversation/android-app
 ```
 
 SDKがない場合は実機版だけが明示的なエラーとなり、モック版はビルドできます。
-手元のPCへAPKをダウンロードし、USBデバッグを有効にしたKebbiへ `adb install -r app-real-debug.apk` でインストールします。
+USBデバッグを有効にしたKebbiをPCに接続し、ビルドしたディレクトリで `adb install -r app/build/outputs/apk/real/debug/app-real-debug.apk` を実行します。
 最初は「モーション管理」で実機一覧の取得と単独再生を確認し、IDとカテゴリを割り当てて保存してください。
 
 ## テスト

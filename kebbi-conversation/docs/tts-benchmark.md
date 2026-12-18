@@ -26,8 +26,7 @@ SDK通知にはリクエストIDがありません。完了後750msの間隔を�
 
 ## 実行
 
-APKはGitHub Actionsの `Build Kebbi real APK` でビルドします。MacへのAndroid SDKやエミュレータの導入は不要です。
-USBデバッグが許可されたKebbiにreal debug APKを上書きインストールしてください。
+[Androidビルド手順](setup.md#androidビルド)に沿って実機版の `realDebug` APKを作り、USBデバッグを有効にしたKebbiにインストールします。
 診断ActivityはDUMP権限を持つADB shellから起動でき、release版には入りません。
 
 ```bash

@@ -12,67 +12,33 @@ NUWAのクラウド音声認識と外部LLMにはWi-Fiなどのインターネ�
 
 [シーケンス図と実装の概要](kebbi-conversation/README.md) · [各コンポーネントの実装場所](kebbi-conversation/docs/architecture.md) · [テスト手順](kebbi-conversation/docs/testing.md)
 
-## 開発用のGitHub Codespacesを起動する
+## 手元のPCで開発する
 
-NUWA Robot SDKを使う開発環境です。NUWA Developerへの登録・ログインは不要です（メーカー回答に基づく）。
-
-1. [Codespaceの作成画面](https://codespaces.new/ojima-lab/kebbi-conversation?ref=main)を開きます。
-2. ブランチが `main` であることを確認し、`Create codespace` を押します。
-3. VS Codeが開いた後も、初期設定の完了を待ちます。作成ログ末尾に `NUWA SDK development environment is ready.` と表示されれば準備完了です。
-
-既存のCodespaceを使う場合は、変更を取り込んでからコマンドパレットの `Codespaces: Rebuild Container` を実行します。
-通常の再開時に再インストールは不要です。初期設定に失敗した場合は `bash .devcontainer/setup.sh` で再実行できます。
-
-## 用意されるもの
-
-32GBのCodespaceでも展開できるよう、Universalイメージから軽量なPythonイメージへ変更しています。
-
-| 項目 | バージョン・場所 |
-| --- | --- |
-| Java JDK | 17（公式Dev Container Java Feature） |
-| Gradle | 8.7 |
-| Android Command-line Tools | 19.0 / build 13114758 |
-| Android SDK Platform | API 28、35 |
-| Android Build Tools | 34.0.0 |
-| Android Platform Tools | 初期設定時にGoogleから取得する `adb` など |
-| NUWA Robot SDK | メーカー指定の 2.1.0.08 / 2023-10-11 |
-| Python・Node.js | Python 3.12の公式イメージ + Node.js 22の公式Feature |
-
-Android SDKは `/home/vscode/android-sdk`、NUWA SDK本体は次のパスに配置されます。
-
-```text
-sdk/nuwa/NuwaSDK-2023-10-11_v2.1.0.08_513b45c_release.aar
-```
-
-`ANDROID_HOME`、`ANDROID_SDK_ROOT`、`NUWA_SDK_AAR` と開発ツールの `PATH` は設定済みです。
-NUWAのAARはGitに登録せず、メーカー指定URLから初期設定時に取得します。
-SHA-256は `be9ccb81744cae7b31ea4506687e5bd33be38c9a431f0e0d1a245960a1918f72` です。
-この値は今回取得したファイルから計算したもので、メーカー公表値ではありません。
-初期設定スクリプトはAndroid SDKのライセンスに同意してコンポーネントをインストールします。
-
-## 環境を確認する
-
-Codespaceのターミナルで実行します。
+実機用APKを作る場合は、JDK 17とAndroid SDK（Platform 35、Build Tools 34.0.0、Platform Tools）を用意します。
+Android Studioでは `kebbi-conversation/android-app` を開きます。ターミナルでの環境設定は[Androidビルド](kebbi-conversation/docs/setup.md#androidビルド)を参照してください。
 
 ```bash
-bash scripts/check-environment.sh
+git clone https://github.com/ojima-lab/kebbi-conversation.git
+cd kebbi-conversation
+bash scripts/download-nuwa-sdk.sh
+cd kebbi-conversation/android-app
+./gradlew :app:assembleRealDebug
 ```
 
-Java、Gradle、Androidツールの起動、必要なSDKファイル、NUWA AARのチェックサムとZIPの整合性を確認します。
-AARだけを再取得・確認する場合は `bash scripts/download-nuwa-sdk.sh` を実行します。
+USBデバッグを有効にしたKebbiをPCに接続し、同じディレクトリで次を実行します。
 
-## 開発と実機確認
+```bash
+adb install -r app/build/outputs/apk/real/debug/app-real-debug.apk
+```
 
-NUWA SDKはAndroid向けのAARです。PythonやNode.jsから直接importするライブラリではありません。
-`kebbi-conversation/android-app` のreal flavorは、このAARを参照するよう設定済みです。
-AGP 8.6.1を選ぶ場合は、この環境のGradle 8.7・JDK 17・API 35で構成できます。
-公式サンプルは古いGradle構成を含むため、コピーするだけでこの環境でビルドできるとは限りません。
+導入後はUSBを外して、[KebbiのTermuxでFastAPIを起動](kebbi-conversation/docs/setup.md)します。
+実機を使わずに開発する場合は、[PCでモックを動かす手順](kebbi-conversation/README.md#手元のpcでモックを動かす)を参照してください。
 
-Codespacesでは編集やAPKのビルドを行います。ADBでAPKを導入する場合は手元のPCにKebbiをUSB接続し、導入後はケーブルを外せます。
-クラウドのCodespaceから手元のUSBデバイスは直接見えません。
-一般的なAndroidエミュレータにはNUWAのロボットサービスがないため、ロボットAPIの実行確認にはKebbi実機が必要です。
+### SDKとビルドの構成
 
-作業終了時は [Codespaces一覧](https://github.com/codespaces) から環境を停止できます。
+- 同梱のGradle WrapperがGradle 8.7を取得します。
+- `realDebug` は `sdk/nuwa/` に置いたNUWA Robot SDK 2.1.0.08を使います。取得スクリプトがAARのSHA-256を検証します。NUWA Developerへの登録・ログインは不要です（メーカー回答に基づく）。
+- `mockDebug` はNUWA SDKやKebbiがなくてもビルドできます。実際の音声認識や動作の確認にはKebbiを使います。
 
 ## 公式資料
 
@@ -83,8 +49,3 @@ Codespacesでは編集やAPKのビルドを行います。ADBでAPKを導入す�
 - [公式サンプル](https://github.com/nuwarobotics/NuwaSDKExample)
 - [Android開発ツール](https://developer.android.com/studio#command-tools)
 - [AGP 8.6の互換性](https://developer.android.com/build/releases/agp-8-6-0-release-notes)
-
-## 会話・ジェスチャーアプリ
-
-Java Android＋FastAPIの実装は [kebbi-conversation](kebbi-conversation/README.md) にあります。
-SDKなしのmockDebugと、SDKを組み込むrealDebugを分離しています。

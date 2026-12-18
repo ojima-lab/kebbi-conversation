@@ -1,9 +1,19 @@
-# CodespacesでAndroid画面を操作する
+# 任意の開発環境としてGitHub Codespacesを使う
 
-Android SDK・エミュレータ・APK・FastAPIはすべてCodespaces内で実行します。
-Macはブラウザ表示だけに使い、ローカルのAndroid SDKやエミュレータは不要です。
+このページはブラウザで開発したい場合の手順です。[手元のPCでの開発やKebbi本体での実行](setup.md)にCodespacesは不要です。
 
-## 起動
+## 初期設定
+
+1. [作成画面](https://codespaces.new/ojima-lab/kebbi-conversation?ref=main)で `main` を選び、`Create codespace` を押します。
+2. 初期設定の完了を待ちます。`.devcontainer/setup.sh` がAndroid SDKのライセンスに同意し、SDKとPythonの依存関係を導入します。
+3. 開発環境の確認にはリポジトリ直下で `bash scripts/check-environment.sh` を実行します。既存の環境でPythonの依存関係を更新する場合は `bash kebbi-conversation/scripts/setup.sh` を実行します。
+
+開発コンテナにはJDK 17、Gradle 8.7、Python 3.12、Node.js 22を用意しています。
+Android SDKの配置先は `/home/vscode/android-sdk`、NUWA SDKの配置先はリポジトリ直下の `sdk/nuwa/` です。
+
+## ブラウザでモック版を起動する
+
+Androidエミュレータ、アプリ、FastAPIを同じCodespace内で動かします。
 
 1. Codespacesを開き、リポジトリ直下で初回だけ実行します。
 
@@ -36,6 +46,14 @@ Codespacesを停止すると実行中のサービスも停止します。再開�
 初回ダウンロードには数GB、Android起動には数分かかります。環境によりさらに遅くなります。
 この環境には `/dev/kvm` がないため、CPUのソフトウェアエミュレーションを使います。
 ログは `/tmp/kebbi-cloud-android/` に出力します。
+
+## 実機からCodespacesのFastAPIに接続する場合
+
+この接続方法を試すときだけ、Kebbi本体のFastAPIを停止してUSBでPCに接続します。ポートは非公開のまま使います。
+
+1. 手元のPCでGitHub CLIにログインし、`gh codespace ports forward 8000:18000 -c <codespace名>` を起動したままにします。
+2. PCの別ターミナルで `adb reverse tcp:8000 tcp:18000` を実行し、アプリの接続先を `http://127.0.0.1:8000` にします。
+3. 本体のFastAPIに戻すときは `adb reverse --remove tcp:8000` で転送を解除し、GitHub CLIの転送を `Ctrl+C` で終了します。
 
 ## 確認済みの結果（2026-10-23）
 

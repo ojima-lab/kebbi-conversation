@@ -102,7 +102,7 @@ LLMがnullを返した場合はその文を音声のみで出力し、端末ル�
 ①全ID直接選択は引き続き1回の選択要求でIDを決めます。
 
 新APKは `category_motion_selection=llm` を送ります。旧クライアントや比較試験のrule指定では旧方式を維持します。
-実機用APKはGitHub Actionsでビルドし、PCだけの速度比較は次で再現できます。
+実機用APKの作成は[Androidビルド手順](setup.md#androidビルド)を参照してください。PCだけの速度比較は次で再現できます。
 
 ```bash
 PYTHONPATH=kebbi-conversation/backend python kebbi-conversation/scripts/benchmark-category-ids.py \
